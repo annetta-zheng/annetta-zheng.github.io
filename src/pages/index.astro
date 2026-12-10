@@ -1,0 +1,62 @@
+---
+import Base from "../layouts/Base.astro";
+import { blogs, fragments, dot, EMAIL } from "../lib/content";
+
+const posts = await blogs();
+const frags = await fragments();
+---
+<Base paper="#f1f4f7" bodyClass="home" footer={false}>
+  <main class="axis-wrap">
+    <div class="axis" aria-hidden="true"></div>
+
+    <section class="intro" aria-label="Introduction">
+      <p class="big">Notes on building software with a model that never sleeps.</p>
+      <p class="small">On what a machine should decide, what it should only say,<br />and who stays awake to tell the difference.</p>
+    </section>
+
+    {posts.length > 0 && (
+      <section class="stream" aria-labelledby="blogs-h">
+        <div class="row head"><span class="mk" aria-hidden="true"></span><span></span><h2 id="blogs-h"><a href="/blogs/">Blogs</a></h2></div>
+        <ol class="rows">
+          {posts.map((p) => (
+            <li class="row">
+              <span class="mk" aria-hidden="true"></span>
+              <span class="date">{dot(p.data.date)}</span>
+              <div class="body">
+                <span class="tick" aria-hidden="true"></span>
+                <a class="t" href={`/blogs/${p.id}/`}>{p.data.title}{p.data.draft && <span class="draft">draft</span>}</a>
+                <p class="d">{p.data.teaser}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
+
+    {frags.length > 0 && (
+      <section class="stream" aria-labelledby="fragments-h">
+        <div class="row head"><span class="mk" aria-hidden="true"></span><span></span><h2 id="fragments-h"><a href="/fragments/">Fragments</a></h2></div>
+        <ul class="rows compact">
+          {frags.map((f) => (
+            <li class="row">
+              <span class="mk" aria-hidden="true"></span>
+              <span class="date">{f.data.when}</span>
+              <p class="body"><a class="t" href={`/fragments/${f.id}/`}>{f.data.title}</a>{f.data.summary}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <footer class="row axis-foot">
+      <span class="mk" aria-hidden="true"></span>
+      <span></span>
+      <div class="links">
+        <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+        <a href="https://www.linkedin.com/in/annetta-zheng/">LinkedIn</a>
+        <a href="https://github.com/annetta-zheng">GitHub</a>
+        <span class="note">Nothing on this site about financial markets is investment advice.</span>
+      </div>
+    </footer>
+  </main>
+</Base>

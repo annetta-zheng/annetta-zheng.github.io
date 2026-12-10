@@ -1,0 +1,20 @@
+---
+// A fragment's cover: its image when it has one; otherwise its numbers, otherwise its summary.
+import { Image } from "astro:assets";
+import type { CollectionEntry } from "astro:content";
+
+interface Props { entry: CollectionEntry<"fragments">; ratio?: string }
+const { entry, ratio = "4 / 3" } = Astro.props;
+const { cover, stat, summary, title } = entry.data;
+---
+<span class="face" style={`aspect-ratio: ${ratio}`}>
+  {cover ? (
+    <Image src={cover} alt="" widths={[480, 800, 1200]} sizes="(max-width: 860px) 100vw, 40vw" />
+  ) : stat ? (
+    <span class="stat" aria-label={title}>
+      {stat.map((s) => (<><span class="k">{s.k}</span><span class="v">{s.v}</span></>))}
+    </span>
+  ) : (
+    <span class="words">{summary}</span>
+  )}
+</span>

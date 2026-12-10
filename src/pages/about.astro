@@ -1,0 +1,22 @@
+---
+import Base from "../layouts/Base.astro";
+import { EMAIL } from "../lib/content";
+---
+<Base title="About" current="about" description="Software engineer at Amazon S3. Agents that act on real systems, ML systems, and my own trading research.">
+  <main class="wrap about">
+    <section class="sect" aria-labelledby="about-h">
+      <div class="about-text">
+        <h1 id="about-h" class="label">About</h1>
+        <p>An engineer by temperament, I work on object storage at a scale where every edge case eventually happens, and on my own time I build agents that trade futures with my own money. Both keep asking the same question, which is what this site is about: what should a machine decide, what should it only say, and who checks. What I learn, I write down here as posts and fragments.</p>
+      </div>
+      <div class="contact">
+        <h2 class="label">Contact</h2>
+        <p class="big"><a href={`mailto:${EMAIL}`}>{EMAIL}</a></p>
+        <ul>
+          <li><a href="https://www.linkedin.com/in/annetta-zheng/">LinkedIn</a></li>
+          <li><a href="https://github.com/annetta-zheng">GitHub</a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+</Base>

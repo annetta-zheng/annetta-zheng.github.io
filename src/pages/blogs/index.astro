@@ -1,0 +1,27 @@
+---
+import Base from "../../layouts/Base.astro";
+import { blogs, month } from "../../lib/content";
+
+const posts = await blogs();
+---
+<Base title="Blogs" current="blogs">
+  <section class="intro" aria-label="Introduction">
+    <p class="big">Notes on building software with a model that never sleeps.</p>
+    <p class="small">Longer write-ups.</p>
+  </section>
+
+  <main class="sect wrap" aria-labelledby="blogs-h">
+    <h1 id="blogs-h" class="label">Blogs</h1>
+    <div class="posts">
+      {posts.length === 0 && <p class="post-s">The first posts are on their way.</p>}
+      {posts.map((p) => (
+        <article>
+          <p class="post-meta">{month(p.data.date)}{p.data.draft && <span class="draft">draft</span>}</p>
+          <h2 class="post-t"><a href={`/blogs/${p.id}/`}>{p.data.title}</a></h2>
+          <p class="post-s">{p.data.summary}</p>
+          <p class="post-more"><a class="link" href={`/blogs/${p.id}/`}>Read the post</a></p>
+        </article>
+      ))}
+    </div>
+  </main>
+</Base>
