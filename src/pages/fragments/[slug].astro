@@ -1,0 +1,22 @@
+---
+import { getCollection, render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import { visible } from "../../lib/content";
+
+export async function getStaticPaths() {
+  const all = await getCollection("fragments", visible);
+  return all.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+---
+<Base title={entry.data.title} description={entry.data.summary} current="fragments" mermaid>
+  <article class="article card">
+    <p class="post-meta">Fragment {entry.data.when}{entry.data.draft && <span class="draft">draft</span>}</p>
+    <h1>{entry.data.title}</h1>
+    <p class="lede">{entry.data.summary}</p>
+    <div class="prose"><Content /></div>
+    {entry.data.repo && <p class="back"><a class="link" href={entry.data.repo}>The code on GitHub</a></p>}
+    <p class="back" style={entry.data.repo ? "margin-top: 12px" : undefined}><a class="link" href="/fragments/">All fragments</a></p>
+  </article>
+</Base>

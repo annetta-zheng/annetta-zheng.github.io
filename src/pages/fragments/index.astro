@@ -1,0 +1,56 @@
+---
+import Base from "../../layouts/Base.astro";
+import Cover from "../../components/Cover.astro";
+import { fragments, MONDRIAN } from "../../lib/content";
+
+const frags = await fragments();
+const per = MONDRIAN.slots.length;
+const blocks = Math.max(1, Math.ceil(frags.length / per));
+const area = (c: number, r: number, w: number, h: number) =>
+  `--c: ${c} / span ${w}; --r: ${r} / span ${h}`;
+
+// Every cell of every block: fragment squares first, then the coloured blocks that close the composition.
+const cells = Array.from({ length: blocks }, (_, b) => {
+  const off = b * MONDRIAN.rows;
+  const squares = MONDRIAN.slots.map(([c, r, s], i) => ({
+    frag: frags[b * per + i],
+    style: area(c, r + off, s, s),
+  }));
+  const fills = MONDRIAN.fillers.map(([c, r, w, h, color]) => ({ color, style: area(c, r + off, w, h) }));
+  return { squares, fills };
+});
+---
+<Base title="Fragments" current="fragments">
+  <section class="intro" aria-label="Introduction">
+    <p class="big">Notes on building software with a model that never sleeps.</p>
+    <p class="small">Short write-ups.</p>
+  </section>
+
+  <main class="wrap" aria-labelledby="fragments-h" style="padding-top: 18px; border-top: 1px solid var(--ink)">
+    <h1 id="fragments-h" class="label">Fragments</h1>
+    <div class="mond-wrap">
+      <div class="mond" style={`--cols: ${MONDRIAN.cols}`}>
+        {cells.map(({ squares, fills }) => (
+          <>
+            {squares.map(({ frag, style }) =>
+              frag ? (
+                <a class="m-cell m-frag" href={`/fragments/${frag.id}/`} style={style}>
+                  <Cover entry={frag} ratio="1 / 1" />
+                  <span class="m-label">
+                    <span class="m-t">{frag.data.title}</span>
+                    <span class="m-k">Fragment {frag.data.when}{frag.data.draft && <span class="draft">draft</span>}</span>
+                  </span>
+                </a>
+              ) : (
+                <span class="m-cell m-fill m-white" style={style} aria-hidden="true"></span>
+              )
+            )}
+            {fills.map(({ color, style }) => (
+              <span class={`m-cell m-fill m-${color}`} style={style} aria-hidden="true"></span>
+            ))}
+          </>
+        ))}
+      </div>
+    </div>
+  </main>
+</Base>

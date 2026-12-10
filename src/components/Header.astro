@@ -1,0 +1,19 @@
+---
+interface Props { current?: "blogs" | "fragments" | "about" }
+const { current } = Astro.props;
+const items = [
+  { key: "blogs", label: "Blogs", href: "/blogs/" },
+  { key: "fragments", label: "Fragments", href: "/fragments/" },
+  { key: "about", label: "About", href: "/about/" },
+] as const;
+---
+<header class="site-header">
+  <a class="name" href="/" aria-label="Annetta Zheng, home"><span>Annetta</span><span>Zheng</span></a>
+  <nav class="nav" aria-label="Site">
+    <ul>
+      {items.map((i) => (
+        <li><a href={i.href} aria-current={current === i.key ? "page" : undefined}>{i.label}</a></li>
+      ))}
+    </ul>
+  </nav>
+</header>
