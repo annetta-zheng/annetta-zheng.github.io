@@ -1,0 +1,185 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Eight callers said yes to one load | Annetta Zheng</title><meta name="description" content="A sales call mixes fast reads, rounds under a limit the model never sees, and one write that cannot be taken back. One winner from a partial unique index, a commit path where every crash leaves exactly one owner, an unclear reply sent to a person instead of retried, and alarms that must read zero."><link rel="canonical" href="https://annetta-zheng.github.io/blogs/eight-callers-one-load/"><meta property="og:title" content="Eight callers said yes to one load | Annetta Zheng"><meta property="og:description" content="A sales call mixes fast reads, rounds under a limit the model never sees, and one write that cannot be taken back. One winner from a partial unique index, a commit path where every crash leaves exactly one owner, an unclear reply sent to a person instead of retried, and alarms that must read zero."><meta property="og:url" content="https://annetta-zheng.github.io/blogs/eight-callers-one-load/"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="sitemap" href="/sitemap-index.xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Funnel+Display:wght@200..800&family=Funnel+Sans:wght@300..700&family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap"><link rel="stylesheet" href="/_astro/Base.AWIceZlH.css"></head><body><header class="site-header"><a class="name" href="/" aria-label="Annetta Zheng, home"><span>Annetta</span><span>Zheng</span></a><nav class="nav" aria-label="Site"><ul><li><a href="/blogs/" aria-current="page">Blogs</a></li><li><a href="/fragments/">Fragments</a></li><li><a href="/about/">About</a></li></ul></nav></header><article class="article"><p class="post-meta">December 2026</p><h1>Eight callers said yes to one load</h1><p class="lede">A sales call mixes fast reads, rounds under a limit the model never sees, and one write that cannot be taken back. One winner from a partial unique index, a commit path where every crash leaves exactly one owner, an unclear reply sent to a person instead of retried, and alarms that must read zero.</p><div class="prose"><p>The <a href="/blogs/voice-agent-harness/">previous post</a> was about the conversation: how a caller’s words become values the engine can trust, and why the model only proposes. This one is about what the engine does with them. Where the state lives, who wins when two callers want the same thing, how a booking survives a crash, and how anyone can tell afterwards that it did.</p>
+<h2 id="three-kinds-of-work-on-one-call">Three kinds of work on one call</h2>
+<p>A sales call is not one kind of work. It mixes three, and they want opposite things from the system.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Query</th>
+<th>Negotiation</th>
+<th>Booking</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The caller</td>
+<td>Asks what is available, where, when, for how much</td>
+<td>Counters the price, often while still asking questions</td>
+<td>Says yes</td>
+</tr>
+<tr>
+<td>The engine</td>
+<td>Reads the backend and returns only the fields the caller may hear</td>
+<td>Judges the offer against a limit the model never sees, and records the round</td>
+<td>Takes the hold, sends the commit once, records the outcome</td>
+</tr>
+<tr>
+<td>Writes</td>
+<td>None</td>
+<td>One small write per round</td>
+<td>One write that cannot be taken back</td>
+</tr>
+<tr>
+<td>What matters most</td>
+<td>Latency, and what may be disclosed to whom</td>
+<td>The limit stays hidden, rounds are bounded, a misheard number costs nothing</td>
+<td>One winner, at most one send, proof of the yes</td>
+</tr>
+<tr>
+<td>Database cost</td>
+<td>One read, often from cache</td>
+<td>One transaction, no outside call</td>
+<td>Three short transactions around one outside call</td>
+</tr>
+</tbody>
+</table>
+<p>A query has to be fast and careful about disclosure. A booking has to be slow enough to be right. Negotiation sits between them.</p>
+<h2 id="negotiation-is-state-not-a-phase">Negotiation is state, not a phase</h2>
+<p>Callers do not wait for a negotiation stage. They counter while they are still asking: “what does it pay, can you do twenty-four hundred, where does it pick up?”</p>
+<p>So negotiation is not a phase of the conversation. It is state that belongs to one caller and one item.</p>
+<ul>
+<li><strong>A counter can arrive on any turn</strong> after the item was pitched, and a question in the middle of a negotiation resets nothing.</li>
+<li><strong>The model never computes a price.</strong> It passes the caller’s words. The engine reads them into an amount, and its strategy answers: accept, counter at a given number, hold, or final offer. The line to say comes back with the answer.</li>
+<li><strong>The limit is a column the agent’s view is built without.</strong> It is never in the model’s context, in a tool result, in the journal or on a rep’s dashboard. A constraint refuses any offer or agreement beyond it.</li>
+<li><strong>Each round is a row keyed by the tool call,</strong> so a redelivered call cannot use a round twice. The cap is a constraint, and there is one negotiation per caller and item across calls, so hanging up and calling back starts nothing over.</li>
+<li><strong>Every offer carries a quote version.</strong> A booking must reference the agreed price and that version, so a yes to an old number books nothing.</li>
+</ul>
+<p>A round is judged from state already in the database. Negotiation makes no call to the system of record, which keeps each round to one transaction and one model round trip. And a booking attempted without an agreed price is refused by a foreign key, not by a line in the prompt.</p>
+<h2 id="the-race-for-one-item">The race for one item</h2>
+<p>Several callers are negotiating on the same item. Two say yes within the same second.</p>
+<pre><code class="language-mermaid">sequenceDiagram
+  participant A as Caller A's call
+  participant B as Caller B's call
+  participant DB as PostgreSQL
+  A-&gt;&gt;DB: insert hold for item X
+  B-&gt;&gt;DB: insert hold for item X
+  Note over DB: holds_one_active_per_item&lt;br/&gt;B's insert waits for A's transaction
+  DB--&gt;&gt;A: commit: A holds X
+  DB--&gt;&gt;B: unique violation
+  Note over B: item_taken&lt;br/&gt;offer the next matching item
+</code></pre>
+<p>The database picks the winner, not the application. A partial unique index admits one active hold per item, where active means <code>held</code>, <code>committed</code> or <code>unknown</code>. The first transaction to commit wins. Every other insert waits for it, then fails with a unique violation. The loser’s call hears that the item was just taken and is offered the next one. Nothing was sent anywhere on the loser’s behalf.</p>
+<p>The state is the lock. There is no lock lifetime to manage and no orphaned lock after a crash. What it gives up is fairness: there is no queue among callers, and the loser pays for a failed insert.</p>
+<p>The hold is taken at the caller’s yes to the read-back, not when the item is first pitched. Holding at the pitch would let one silent caller freeze inventory. The cost is that a caller can negotiate the whole way and still lose the item at the last step. Search leaves held items out, so nobody is pitched something already claimed.</p>
+<p>The chaos suite has this as its first fixture: 8 callers, 1 booked, 7 told it is gone, and 1 booking in the system of record. The race test pushes it further with real concurrent sessions that start at the same instant. With 24 callers: 1 won, 23 were refused, 1 active hold. The same script delivers one tool call 24 times at once; the handler runs once and the other 23 deliveries find the ledger row.</p>
+<p>Test calls get their own lane. A dry-run hold excludes other dry-run holds and never blocks a live one, so testing cannot take real inventory out of play.</p>
+<h2 id="the-commit-path-crash-point-by-crash-point">The commit path, crash point by crash point</h2>
+<p>The commit is the one step that cannot be taken back, and it goes over the network to a system the harness does not own. A slow outside system must not hold a database connection or a row lock, so the commit is split into three short transactions, with the network call outside all of them:</p>
+<ol>
+<li><strong>T1</strong> writes the ledger row and the hold, with a send counter at 0.</li>
+<li>A fresh read checks that the item is still there and unchanged. If not, the hold is released and the caller is told.</li>
+<li><strong>T2</strong> moves the send counter from 0 to 1 with a conditional update, before anything is sent. It can succeed only once.</li>
+<li>The commit is sent, bounded by a timeout.</li>
+<li><strong>T3</strong> records the outcome: <code>committed</code> with the reference, <code>released</code> if the system of record refused, or <code>unknown</code> if no clear answer came back.</li>
+</ol>
+<p>The point of the split is that a crash anywhere leaves a state with exactly one owner.</p>
+<table>
+<thead>
+<tr>
+<th>Crash after</th>
+<th>What is left</th>
+<th>Who picks it up</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T1</td>
+<td>Hold taken, nothing sent</td>
+<td>A sweeper, after the hold times out</td>
+<td>Released. The item is free again</td>
+</tr>
+<tr>
+<td>T2</td>
+<td>Send recorded, maybe not sent</td>
+<td>The reconciler</td>
+<td>A fresh read finds the booking under this call: <code>committed</code>. Anything else: <code>unknown</code>, to a person</td>
+</tr>
+<tr>
+<td>The send</td>
+<td>Sent, reply lost</td>
+<td>The reconciler</td>
+<td>Same as above</td>
+</tr>
+<tr>
+<td>T3</td>
+<td>Outcome stored, agent not told</td>
+<td>The platform redelivers the tool call</td>
+<td>The ledger returns the stored reply</td>
+</tr>
+</tbody>
+</table>
+<p>The rule that matters most is in the second and third rows. Once the counter says the commit may have gone out, nothing sends it again. The system of record may have no idempotency key and no way to cancel, so a retry that books twice has nothing to undo it. If it does take a key, the harness passes one and still does not rely on it.</p>
+<p>The hold, as a state machine:</p>
+<pre><code class="language-mermaid">stateDiagram-v2
+  [*] --&gt; held: the caller's yes to the read-back
+  held --&gt; released: never sent
+  held --&gt; committed: the system of record booked it
+  held --&gt; released: the system of record refused
+  held --&gt; unknown: no clear reply
+  unknown --&gt; committed: the reconciler finds the booking
+  unknown --&gt; released: a person resolves it
+  committed --&gt; [*]
+  released --&gt; [*]
+</code></pre>
+<p>A hold that was sent never goes back to <code>held</code>, and no timer ever releases it. Only an explicit refusal from the system of record, or a person, can. A redelivery that arrives while the commit is in flight is answered <code>in_progress</code> and sends nothing.</p>
+<h2 id="two-kinds-of-side-effect">Two kinds of side effect</h2>
+<p>The booking is not the only thing a call sends. There is a confirmation message afterwards, and a one-time code before anything starts. They get opposite treatment.</p>
+<table>
+<thead>
+<tr>
+<th>Effect</th>
+<th>Delivery</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The booking</td>
+<td>At most once, recorded before it is sent. An unclear outcome goes to a person</td>
+<td>A duplicate cannot be undone</td>
+</tr>
+<tr>
+<td>A confirmation or notice</td>
+<td>At least once, through an outbox row written in the same transaction as the decision. One row per business fact, and that fact is also the provider’s idempotency key</td>
+<td>The decision and the intent to notify cannot come apart. A duplicate is harmless when its key is the fact</td>
+</tr>
+<tr>
+<td>A one-time code</td>
+<td>Sent right away, never queued, stored only as a keyed hash</td>
+<td>A queued code is a secret at rest. The caller is waiting, so “sent” has to be true, or the agent says it failed</td>
+</tr>
+</tbody>
+</table>
+<p>Outside production, every message goes through an allowlist per environment, checked before a code even exists. An empty list means nobody, so a test run cannot message a real person.</p>
+<h2 id="every-stuck-state-has-one-owner">Every stuck state has one owner</h2>
+<p>Calls end badly all the time: the caller hangs up mid-commit, the platform never reports the end, a worker dies. The rule is that every state that is not final has exactly one owner. The sweeper owns holds that were never sent. The reconciler owns holds that were. Close-out owns calls.</p>
+<p>With two owners, a recovery path can race the request path. The price of one owner is speed: an abandoned hold blocks its item until the next sweep.</p>
+<p>Ending a call is one function. It writes the outcome, the exit reason, the failure flag and any work for a person, and the sweeper runs it for a call whose end was never reported. Outcomes written in five places are written wrong in at least one.</p>
+<p>Outside failures get the same plainness. Reads are retried inside a budget. A malformed reply is withheld, never spoken. A breaker counts failed operations, not attempts. The commit is never retried. During an outage the call goes to a person, because speaking half a record is worse than saying “let me get someone”.</p>
+<h2 id="how-anyone-can-tell-it-held">How anyone can tell it held</h2>
+<p>Every tool call writes its state change and an event in the same transaction, into a journal that cannot be updated or deleted. Every number on a dashboard is a SQL view over that journal, so it can be traced back to rows and cannot drift from the audit trail. An exporter sends only committed facts out as OpenTelemetry, so a slow collector never slows a call.</p>
+<p>The alarms are three views that must be empty: <code>audit_gaps</code>, <code>work_gaps</code>, <code>stale_holds</code>. A number that must be zero needs no baseline and no threshold tuning.</p>
+<p>Every call is marked live or test, and every hold live or dry-run, and reports split on both. A dry-run booking in a conversion rate is a lie.</p>
+<p>After every chaos fixture, the same invariants run over the whole tenant: the three alarm views are empty, the journal has no hole and folds back into the current rows, no hidden field appears in any reply or message, no offer crossed its limit, and the system of record holds at most one booking per item. The suite runs 35 fixtures. The harness is judged on outcomes the database can prove, not on the model’s wording.</p>
+<h2 id="what-it-does-not-promise">What it does not promise</h2>
+<ul>
+<li><strong>No lock on the system of record.</strong> The hold stops two calls through the harness from taking one item. Someone working directly in the system of record can still take it. The fresh read narrows that window and does not close it.</li>
+<li><strong>No exactly-once across systems.</strong> At most once, then reconciliation. An <code>unknown</code> is a real outcome, and it costs a person a look.</li>
+<li><strong>The agent never cancels.</strong> There may be no cancel to call, and a spoken “cancel that” is the easiest request to fake. A change after the booking is a callback from a person.</li>
+<li><strong>Probing across identities is bounded, not prevented.</strong> One verified caller cannot learn the limit. Several colluding callers each get their own rounds, but each one has to pass the registry and control its own contact.</li>
+</ul>
+<h2 id="why-the-rules-live-in-the-database">Why the rules live in the database</h2>
+<p>Every rule in this post is in the schema: the unique index, the send counter that can only go from 0 to 1, the foreign key from a booking to an agreed price, the constraint on the limit, the views that must be empty. Each rule has a statement the database must accept and one it must refuse.</p>
+<p>The database is the one component every call shares and no model can talk around. Two calls cannot see each other’s context, but they both hit the same index.</p>
+</div><p class="back"><a class="link" href="/blogs/">All blogs</a></p></article><footer class="site-foot wrap"><p class="note">Nothing on this site about financial markets is investment advice.</p><div class="links"><a href="mailto:annettazheng2024@gmail.com">annettazheng2024@gmail.com</a><a href="https://www.linkedin.com/in/annetta-zheng/">LinkedIn</a><a href="https://github.com/annetta-zheng">GitHub</a></div></footer><script type="module" src="/_astro/Base.astro_astro_type_script_index_0_lang.fh7_Ydam.js"></script></body></html>

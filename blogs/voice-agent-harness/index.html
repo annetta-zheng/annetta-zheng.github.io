@@ -1,0 +1,103 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Why a voice agent needs its own harness | Annetta Zheng</title><meta name="description" content="What a caller says is a claim, not a value. There is no screen to confirm on, tool calls time out and arrive twice, and silence sounds like a dropped line. Four ways a phone call differs from a chat, the design that follows from each, and what a plain ReAct loop gets wrong when the actions move money or inventory."><link rel="canonical" href="https://annetta-zheng.github.io/blogs/voice-agent-harness/"><meta property="og:title" content="Why a voice agent needs its own harness | Annetta Zheng"><meta property="og:description" content="What a caller says is a claim, not a value. There is no screen to confirm on, tool calls time out and arrive twice, and silence sounds like a dropped line. Four ways a phone call differs from a chat, the design that follows from each, and what a plain ReAct loop gets wrong when the actions move money or inventory."><meta property="og:url" content="https://annetta-zheng.github.io/blogs/voice-agent-harness/"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="sitemap" href="/sitemap-index.xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Funnel+Display:wght@200..800&family=Funnel+Sans:wght@300..700&family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap"><link rel="stylesheet" href="/_astro/Base.AWIceZlH.css"></head><body><header class="site-header"><a class="name" href="/" aria-label="Annetta Zheng, home"><span>Annetta</span><span>Zheng</span></a><nav class="nav" aria-label="Site"><ul><li><a href="/blogs/" aria-current="page">Blogs</a></li><li><a href="/fragments/">Fragments</a></li><li><a href="/about/">About</a></li></ul></nav></header><article class="article"><p class="post-meta">December 2026</p><h1>Why a voice agent needs its own harness</h1><p class="lede">What a caller says is a claim, not a value. There is no screen to confirm on, tool calls time out and arrive twice, and silence sounds like a dropped line. Four ways a phone call differs from a chat, the design that follows from each, and what a plain ReAct loop gets wrong when the actions move money or inventory.</p><div class="prose"><p>The agent in this post works a sales call end to end. It verifies the caller, finds something to sell, negotiates under a limit the caller never sees, and books it. The booking is real and cannot be taken back.</p>
+<p>A chat agent doing the same job can lean on the screen. The customer types the number, sees the price, clicks the button, and the typed field is what they meant. A voice agent has none of that. Four things are different on a phone call, and almost every decision in the harness follows from one of them.</p>
+<p>This post is about the conversation side: how the caller’s words become something the engine will act on, and what the model is allowed to do along the way. What the engine does after the caller says yes is in <a href="/blogs/eight-callers-one-load/">the next post</a>.</p>
+<h2 id="1-what-was-heard-is-a-claim-not-a-value">1. What was heard is a claim, not a value</h2>
+<p>“Two fifty” is 250 dollars, or 2.50 a mile. “Nine oh double-seven” is a number only after someone has turned the words into digits. An email address can be wrong by one letter and still sound right when it is read back.</p>
+<p>So nothing the caller says goes into the system as a value. It goes in as words, and the engine decides what they can mean.</p>
+<p>The model’s job is to pass the caller’s words through, as said: <code>"twenty one fifty"</code>, <code>"nine nine oh, double zero, one"</code>. A reader in the engine turns them into values. There is one reader per kind of input: digits, amounts, dates, emails, names, and yes or no. Each one returns every plausible reading, never a best guess.</p>
+<p>I gave up the model’s tolerance for odd phrasing to get this. A few more questions get asked than if the model had been trusted to parse. What I get back is that the same words always produce the same reading, and every reader can be unit tested without a model in the loop.</p>
+<p>A heard value moves through a few states, and each step is a row in the database:</p>
+<pre><code class="language-mermaid">stateDiagram-v2
+  [*] --&gt; resolved: one plausible reading
+  [*] --&gt; ambiguous: none, several, or low confidence
+  ambiguous --&gt; [*]: one question, then a new heard value
+  resolved --&gt; read_back: said back to the caller
+  read_back --&gt; confirmed: the caller says yes
+</code></pre>
+<p>A few rules come out of this.</p>
+<ul>
+<li><strong>Ambiguous costs nothing.</strong> An amount with two readings gets one question back. No negotiation round is used and nothing is agreed.</li>
+<li><strong>Implausible is ambiguous.</strong> “Two fifty” against a 2,000 offer over 800 miles has one plausible reading: 2.50 a mile. On a short run, both readings survive, so the agent asks. An offer far outside what the item could cost is not a low offer to accept. It is probably a misheard number.</li>
+<li><strong>Low confidence is a question, then a person.</strong> Audio below the confidence floor gets a re-ask, up to a limit. After that the call goes to a human. A mumbled yes books nothing.</li>
+<li><strong>A used value cannot be withdrawn.</strong> Once a round or a booking rests on a heard value, the database refuses to take it back. A correction is a new value.</li>
+</ul>
+<h2 id="2-there-is-no-screen">2. There is no screen</h2>
+<p>On a phone call the caller cannot look a form over before submitting it. Confirmation has to be spoken: read the terms back, hear the yes, and keep the words.</p>
+<p>The harness treats that yes as evidence, not as a flag. The database accepts a confirmation only with the text that was read back, the caller’s own words, and a time that is not before the read-back. The booking itself can only be inserted against a confirmed value from the same call. “The agent thought the caller agreed” is not something that can book anything.</p>
+<p>It also refuses a yes that arrives faster than the terms could have been said. If the model calls the booking tool a second after the price was agreed, the read-back has not happened yet, whatever the transcript says. The tool returns <code>needs_confirmation</code>, and the agent reads the terms back.</p>
+<p>Two smaller decisions come from the same place.</p>
+<ul>
+<li><strong>The engine writes the spoken form.</strong> Digits one by one, money in whole units, times with the zone’s name. The model does not rephrase numbers, because a number the model rephrases is a number it can change.</li>
+<li><strong>Times carry a zone.</strong> “9 AM” on the phone means the caller’s 9 AM. “Tomorrow at nine” is resolved in the caller’s zone, or the item’s, and said back as a full date with the zone’s name.</li>
+</ul>
+<p>No screen also means no login. Who is calling has to be established by voice too, and the order is fixed: a registry check that the caller may operate, a one-time code sent to the contact already on file, the caller reads it back, and only then is anything about an item said. A new caller can give an email by voice. It is read back letter by letter, marked as self-asserted, and sent to a person for vetting. Verification lasts for one call and is not remembered.</p>
+<p>That costs about a minute on every call. The item data and the limit are worth more to a stranger than a minute is to a real customer.</p>
+<h2 id="3-the-call-is-live">3. The call is live</h2>
+<p>A phone call does not wait while things go wrong, and the platform does not either.</p>
+<ul>
+<li><strong>Tool calls arrive twice.</strong> A call that times out is sent again. Every tool call goes through a ledger first, so a repeat gets the stored reply back and changes nothing twice.</li>
+<li><strong>Callers hang up and call back.</strong> The negotiation belongs to the caller and the item, not to the call, so calling back to start the rounds over finds them already used.</li>
+<li><strong>Two callers say yes at once.</strong> Only one gets the booking.</li>
+<li><strong>Replies get lost.</strong> If the booking went out and no clear answer came back, it is never sent again.</li>
+</ul>
+<p>None of these is settled in the conversation. They are settled in the database, and they are most of <a href="/blogs/eight-callers-one-load/">the next post</a>. Each one has a named test fixture, so a regression shows up as a failing line and not as a story someone tells after a bad call.</p>
+<h2 id="4-silence-is-a-failure">4. Silence is a failure</h2>
+<p>A second of dead air sounds like a dropped line, and on a sales call a caller who is kept waiting can ring the next seller. So latency is treated as part of correctness, and budgeted like it.</p>
+<p>As planning figures: a turn costs about a second before any tool runs, and every tool call adds another model round trip of about a second, whether the tool itself takes 5 milliseconds or 500. The engine’s own step is one database transaction, with a target of p95 under 50 milliseconds. Next to a model round trip, that is noise. So the first rule is fewer tool calls per turn, not faster tools.</p>
+<ul>
+<li><strong>One tool does a whole step.</strong> A search runs the query and reads the details of the top results inside one call, and returns only what the agent may say.</li>
+<li><strong>The reply names what can come next,</strong> so the model does not spend a call finding out.</li>
+<li><strong>A slow read has a deadline.</strong> At three seconds the tool answers <code>pending</code>, the agent says its one filler line, and the next call picks up the same read in flight. After eight seconds in all, the caller is offered a person or a callback.</li>
+<li><strong>Identical reads become one.</strong> A short-lived cache with a single read in flight per key. The cache decides how fast an answer comes. It never decides who wins a booking, which always reads fresh.</li>
+</ul>
+<p>In the test suite, a slow read answered <code>pending</code> in 208 milliseconds, and three asks from two callers cost one backend read. A counter-offer was answered in 119 milliseconds while an 816 millisecond search was still running.</p>
+<p>Waiting that cannot be cut can sometimes be hidden. Each tool has one fixed filler line, and a filler never states a result. A one-time code can take 5 to 20 seconds to arrive, so the agent uses that time for a question it had to ask anyway, as long as the answer discloses nothing.</p>
+<p>A read can also start early, while the agent is still reading a value back. The trade has a simple shape. If <code>h</code> is the share of early reads whose value is still right when the turn ends, and <code>t</code> is how long the read takes, each early read saves about <code>h × t</code> of waiting and wastes <code>1 − h</code> of a backend request. Early fetch pays when the read is slow and the value is unlikely to change, and costs most exactly where speech is least reliable.</p>
+<p>So it runs only during the read-back, when <code>h</code> is high, only on read-only tools, and never before the caller is verified: an instant first search is not worth having undisclosed data one bug away from being spoken. Every early read is logged with whether it was used. It is off by default and switched on per tool, where that number justifies it.</p>
+<h2 id="what-follows-from-all-four">What follows from all four</h2>
+<p>Put together, the four differences say the same thing. The model is an untrusted narrator, and the caller’s words are untrusted input. State moves only on a tool result the engine accepted, never on what the agent said.</p>
+<p>That shapes the interface between the two.</p>
+<ul>
+<li><strong>Every tool returns the same envelope,</strong> refusals included, always with HTTP 200, and with a line ready to speak. Voice platforms retry or give up on anything else, and some learn a tool’s result shape from a single sample, which may well be a refusal.</li>
+<li><strong>The prompt guides; the gate decides.</strong> A rules file lists the stages of a call and the tools each stage may use. The envelope advertises only what can be called now, and the engine refuses the rest anyway.</li>
+<li><strong>A hidden field is never read into the agent’s view.</strong> A value that was never in context cannot leak, whatever the caller says or a tool result injects.</li>
+<li><strong>A call keeps the rules it started with.</strong> A rule that changes mid-negotiation is a different deal.</li>
+</ul>
+<p>The harness checks this even after the call. If the transcript has the agent saying “you’re booked” and the database has no booking behind it, the call is flagged when it closes.</p>
+<h2 id="the-model-talks-it-does-not-decide">The model talks. It does not decide.</h2>
+<p>The usual way to build an agent is a ReAct loop. The model reasons, picks a tool, reads the result, and repeats until it decides it is done. The state is the context window, and the tools act directly.</p>
+<p>This harness does not remove the loop. The model still chooses the next tool on every turn. What changes is what a tool call is: a proposal to an engine that may refuse it, and that owns the state, the order of steps, the limit and the record. It is a ReAct loop with the authority taken out.</p>
+<p>The difference shows up step by step.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Plain ReAct loop</th>
+<th>This harness</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Query</td>
+<td>Works, but the model may chain several lookups in one turn, each a round trip the caller hears as silence. Whatever a tool returns is in context and may be spoken</td>
+<td>One tool call per step, returning only the fields the caller may hear. The engine checks verification; the prompt does not</td>
+</tr>
+<tr>
+<td>Negotiation</td>
+<td>Weakest here. The limit has to be in context for the model to bargain, so a caller can talk it out. The model does the arithmetic, remembers the round count, and takes a misheard amount at face value. A new call starts from zero</td>
+<td>The limit is never in context. The engine judges each offer and writes the round. The cap is a constraint, an unclear amount is a question, and rounds survive a hang-up</td>
+</tr>
+<tr>
+<td>Booking</td>
+<td>A tool call that timed out looks like a failure, so the loop tries again and may book twice. Two calls cannot see each other. A crash mid-call leaves nothing that knows a booking was in flight</td>
+<td>One hold per item, the send recorded before it happens, at most one send, and an owner for every state a crash can leave</td>
+</tr>
+</tbody>
+</table>
+<p>I also went through the harness’s fourteen guarantees and asked which a plain loop could hold. Three it cannot hold at all: one hold per item, at most one send, and an unknown outcome reaching a person. Five hold only while the model follows instructions: verify before disclosing, never reveal the limit, never guess a heard value, tie the booking to the yes, cap the rounds. The rest can hold, but only if every tool is written to enforce them.</p>
+<p>A loop with carefully written tools can get those last ones. Put that code in one place, add one schema and a rules file, and you have this harness.</p>
+<p>The same split decides who can answer for a call afterwards. With a plain loop, “why was this price agreed” means reconstructing the model’s reasoning from its own narration. Here each round is a row: what was heard, how it was read, what the strategy answered.</p>
+<p>A plain loop is still the right tool for a lot of work: anything read-only or easy to undo, steps that cannot be listed in advance, results a person reviews before they take effect, one user with nothing two sessions can both claim. It is also how I would prototype, to learn what the stages are. Inside this harness, a read-only tool may run its own loop, because whatever it does, it can change nothing.</p>
+<p>What the harness gives up is flexibility, since a request outside the stages goes to a person, and cost, since every new ability needs a tool, a rule and often a constraint. It fits calls that follow stages and end in a booking, and nothing else. It is not meant for typed chat either: typed input deserves different trust rules, and forcing read-backs on it would be the wrong design.</p>
+<p>That is the line this site keeps coming back to: what a machine should decide, what it should only say, and who stays awake to tell the difference. On a phone call the model talks. The engine decides. And anything neither of them can settle goes to a person.</p>
+</div><p class="back"><a class="link" href="/blogs/">All blogs</a></p></article><footer class="site-foot wrap"><p class="note">Nothing on this site about financial markets is investment advice.</p><div class="links"><a href="mailto:annettazheng2024@gmail.com">annettazheng2024@gmail.com</a><a href="https://www.linkedin.com/in/annetta-zheng/">LinkedIn</a><a href="https://github.com/annetta-zheng">GitHub</a></div></footer><script type="module" src="/_astro/Base.astro_astro_type_script_index_0_lang.fh7_Ydam.js"></script></body></html>
