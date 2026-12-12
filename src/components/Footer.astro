@@ -1,11 +1,12 @@
 ---
-import { EMAIL } from "../lib/content";
+import { EMAIL, SUBSTACK } from "../lib/content";
 ---
 <footer class="site-foot wrap">
-  <p class="note">Nothing on this site about financial markets is investment advice.</p>
+  <p class="note">© {new Date().getFullYear()} Annetta Zheng. All rights reserved. Nothing here is investment advice.</p>
   <div class="links">
     <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
     <a href="https://www.linkedin.com/in/annetta-zheng/">LinkedIn</a>
     <a href="https://github.com/annetta-zheng">GitHub</a>
+    <a href={`${SUBSTACK}/subscribe`} rel="noopener">Subscribe</a>
   </div>
 </footer>

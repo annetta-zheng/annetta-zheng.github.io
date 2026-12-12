@@ -39,3 +39,4 @@ export const MONDRIAN = {
 };
 
 export const EMAIL = "annettazheng2024@gmail.com";
+export const SUBSTACK = "https://annettazheng.substack.com";

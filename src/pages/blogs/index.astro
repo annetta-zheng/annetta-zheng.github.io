@@ -1,13 +1,13 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { blogs, month } from "../../lib/content";
+import { blogs, month, SUBSTACK } from "../../lib/content";
 
 const posts = await blogs();
 ---
 <Base title="Blogs" current="blogs">
   <section class="intro" aria-label="Introduction">
     <p class="big">Notes on building software with a model that never sleeps.</p>
-    <p class="small">Longer write-ups.</p>
+    <p class="small">Longer write-ups. <a class="link" href={`${SUBSTACK}/subscribe`} rel="noopener">Subscribe</a></p>
   </section>
 
   <main class="sect wrap" aria-labelledby="blogs-h">

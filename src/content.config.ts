@@ -11,6 +11,19 @@ const blogs = defineCollection({
     teaser: z.string(),
     summary: z.string(),
     draft: z.boolean().default(false),
+    // Optional paid source pack. `url` is the checkout link (Lemon Squeezy, Gumroad, Polar, Stripe).
+    // The files themselves live on the seller platform, never in this repo.
+    unlock: z
+      .object({
+        price: z.string(),
+        url: z.string().url(),
+        includes: z.array(z.string()).default([]),
+        // One sentence on what the data is (e.g. simulated vs live). Shown in the terms line.
+        note: z.string().optional(),
+        // While true, the buy button goes to /blogs/<slug>/preparing/ instead of checkout.
+        preparing: z.boolean().default(false),
+      })
+      .optional(),
   }),
 });
 

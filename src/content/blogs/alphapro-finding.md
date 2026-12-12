@@ -4,6 +4,15 @@ date: 2026-11-15
 teaser: "18 LLMs, 15,004 simulated trading days, no directional edge. Then came November."
 summary: "On one day in 2025 an LLM trading same-day SPY options made up to 30%, on a date the model remembers. Across 15,004 simulated trading days, with the pass bar set first and fills repriced, 18 models called direction no better than chance, and the same protocol left one survivor among eleven simpler ideas. Then came November 2026: on days none of them could remember, all thirteen models in the main run were right more often than wrong. Part of that has an explanation."
 draft: false
+unlock:
+  price: "$29.90"
+  url: "https://buy.polar.sh/polar_cl_yMLjTxV3RzHf0s56BIrESuZnRAQjLIRDmWshs1qi6J1"
+  includes:
+    - "Every prompt version used in the replay and trading runs"
+    - "Per-model, per-day results across all 15,004 model-days"
+    - "Fill-corrected returns and the memory-cutoff probes"
+  note: "All results are from backtests and simulation. No live orders were placed."
+  preparing: true
 ---
 
 AlphaPro is a sandbox with one question: starting from nothing, can a model find a real, usable edge in US equities, or be one? Claude did the engineering. My job was the protocol: what counts as evidence, and what happens to a result that doesn't clear the bar.

@@ -1,0 +1,26 @@
+---
+// Paid source-pack card at the end of a post. Payment and file delivery happen on Polar behind
+// `url`; nothing paid is ever shipped in this static site.
+interface Props { slug: string; price: string; url: string; includes: string[]; note?: string; preparing: boolean }
+const { slug, price, url, includes, note, preparing } = Astro.props;
+const href = preparing ? `/blogs/${slug}/preparing/` : url;
+---
+<aside class="pack-card" id="source-data" aria-labelledby="pack-h">
+  <div class="pack-main">
+    <p class="pack-kicker">Source data</p>
+    <h2 class="pack-title" id="pack-h">Check every number yourself.</h2>
+    <p class="pack-lede">The prompts, model outputs and eval results behind this post. One download, licensed for personal, non-commercial use.</p>
+    <div class="pack-buyrow">
+      <p class="pack-price"><strong>{price}</strong><span>one-time</span></p>
+      <a class="pack-buy" href={href} rel={preparing ? undefined : "noopener"}>Get the source data <span aria-hidden="true">→</span></a>
+    </div>
+    <p class="pack-trust">Instant download · Secure checkout by Polar</p>
+    <p class="pack-terms">{note && <>{note} </>}Not investment advice. All sales final: this is an instant digital download, with no refunds once the file is delivered, except where required by law.</p>
+  </div>
+  {includes.length > 0 && (
+    <div class="pack-files">
+      <p class="pack-files-h"><span>source-data.zip</span><span class="lock">locked</span></p>
+      <ul aria-label="What's inside">{includes.map((i) => <li>{i}</li>)}</ul>
+    </div>
+  )}
+</aside>

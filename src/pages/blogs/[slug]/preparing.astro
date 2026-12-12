@@ -1,0 +1,29 @@
+---
+// Holding page for a source-data pack that isn't on sale yet (`unlock.preparing: true`).
+import { getCollection } from "astro:content";
+import Base from "../../../layouts/Base.astro";
+import { visible, EMAIL } from "../../../lib/content";
+
+export async function getStaticPaths() {
+  const all = await getCollection("blogs", visible);
+  return all
+    .filter((e) => e.data.unlock?.preparing)
+    .map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+const { entry } = Astro.props;
+const subject = encodeURIComponent(`Source data: ${entry.data.title}`);
+---
+<Base title="Source data is being prepared" description={`The source data for "${entry.data.title}" is being prepared.`} current="blogs">
+  <section class="intro" aria-label="Source data">
+    <p class="big">The source data is being prepared.</p>
+    <p class="small">
+      The files behind “{entry.data.title}” are being checked and packaged.<br />
+      They go on sale on the post once they are ready.
+    </p>
+    <p class="small">
+      <a class="link" href={`mailto:${EMAIL}?subject=${subject}`}>Email me to hear when it's ready</a>
+      &nbsp;·&nbsp;
+      <a class="link" href={`/blogs/${entry.id}/`}>Back to the post</a>
+    </p>
+  </section>
+</Base>
