@@ -1,0 +1,174 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Predictions that have to sum to zero | Annetta Zheng</title><meta name="description" content="My entry to Optiver's Trading at the Close on Kaggle finished 178th of 4,436 teams. The target is a stock's move against an index made of the same stocks, so at every moment the targets cancel out, and a model that predicts each stock on its own does not know that. One line makes the predictions cancel too. Reading the notebook again, I also found a validation split that leaked, a neural network that was switched off, and a second version of that line that I wrote and never called."><link rel="canonical" href="https://annetta-zheng.github.io/blogs/predictions-that-sum-to-zero/"><meta property="og:title" content="Predictions that have to sum to zero | Annetta Zheng"><meta property="og:description" content="My entry to Optiver's Trading at the Close on Kaggle finished 178th of 4,436 teams. The target is a stock's move against an index made of the same stocks, so at every moment the targets cancel out, and a model that predicts each stock on its own does not know that. One line makes the predictions cancel too. Reading the notebook again, I also found a validation split that leaked, a neural network that was switched off, and a second version of that line that I wrote and never called."><meta property="og:url" content="https://annetta-zheng.github.io/blogs/predictions-that-sum-to-zero/"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="sitemap" href="/sitemap-index.xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Funnel+Display:wght@200..800&family=Funnel+Sans:wght@300..700&family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap"><link rel="stylesheet" href="/_astro/Base.CFJuWfk0.css"></head><body><header class="site-header"><a class="name" href="/" aria-label="Annetta Zheng, home"><span>Annetta</span><span>Zheng</span></a><nav class="nav" aria-label="Site"><ul><li><a href="/blogs/" aria-current="page">Blogs</a></li><li><a href="/fragments/">Fragments</a></li><li><a href="/about/">About</a></li></ul></nav></header><article class="article"><p class="post-meta">December 2023</p><h1>Predictions that have to sum to zero</h1><p class="lede">My entry to Optiver&#39;s Trading at the Close on Kaggle finished 178th of 4,436 teams. The target is a stock&#39;s move against an index made of the same stocks, so at every moment the targets cancel out, and a model that predicts each stock on its own does not know that. One line makes the predictions cancel too. Reading the notebook again, I also found a validation split that leaked, a neural network that was switched off, and a second version of that line that I wrote and never called.</p><div class="prose"><p>In late 2023 I entered <a href="https://www.kaggle.com/competitions/optiver-trading-at-the-close">Optiver – Trading at the Close</a> on Kaggle. <a href="https://www.kaggle.com/code/annettazheng/optiver-2023">The notebook</a> finished 178th of 4,436 teams, a silver medal, with a mean absolute error of 5.4715 on the private leaderboard. It started from a public notebook by Alex Wang, which it credits.</p>
+<p>This post is about the last step of that notebook, which is one line long. It is also a correction. When I first wrote this project up, I said the predictions were shifted by a volume-weighted rule and blended with a small neural network. Reading the code again, neither is what the scored version does. What it does is simpler, and the reason for it says more about the problem than the model does.</p>
+<h2 id="the-task">The task</h2>
+<p>Every Nasdaq trading day ends with a ten-minute closing auction. For each of about 200 stocks, every ten seconds of the auction gets a row: the auction’s imbalance and matched size, the reference, near and far prices, the best bid and ask in the regular book with their sizes, and the book’s weighted average price, the WAP. Prices are given relative to the stock’s WAP at the start of the auction.</p>
+<p>The target is what happens over the next 60 seconds:</p>
+<pre class="astro-code github-light" style="background-color:#fff;color:#24292e; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span>target = (stock_wap[t+60] / stock_wap[t] − index_wap[t+60] / index_wap[t]) × 10,000</span></span></code></pre>
+<p>It is the stock’s move minus the move of a synthetic index, in basis points. The data page describes the index only as a custom weighted index of Nasdaq-listed stocks. Submissions were scored by mean absolute error, and the private leaderboard used market data collected after the submission period closed, so nobody could tune toward it.</p>
+<p>Two things about this target matter. It is small and noisy: a good model is still off by five or six basis points on a typical row. And it is relative. Nobody is asked whether the market goes up in the next minute. They are asked which stocks beat the others.</p>
+<h2 id="why-the-answers-cancel">Why the answers cancel</h2>
+<p>Write a stock’s 60-second return as <code>r_i</code> and the index’s as <code>R</code>. The target is <code>r_i − R</code>, scaled. If the index return is a weighted average of the stocks’ returns, <code>R = Σ w_i r_i</code> with weights that add up to 1, then at any moment:</p>
+<pre class="astro-code github-light" style="background-color:#fff;color:#24292e; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span>Σ w_i · target_i  =  Σ w_i r_i − R · Σ w_i  =  R − R  =  0</span></span></code></pre>
+<p>The weighted targets cancel exactly. The notebook carries a hard-coded list of 200 per-stock weights that it treats as the index weights. They run from 0.001 to 0.04 and add up to exactly 1. With those weights, the targets at each moment lie on a plane.</p>
+<p>A gradient-boosted model does not know that. It sees one row at a time, one stock at one moment, and predicts that stock’s target alone. Training on a relative target pushes against a shared lean, but nothing stops its predictions at a given moment from all leaning the same way. And they can, because the rows at one moment share a market: if the auction looks heavy across the board, every stock’s features can say up.</p>
+<p>That shared lean is mostly the part the target removed. Whatever the market does in the next minute is in <code>R</code>, and <code>R</code> is subtracted. If every prediction is two basis points too high, the error doesn’t grow by two, because some rows get closer while others get further away. With typical errors around 5.5, it grows by roughly 0.2 to 0.3. That is still a lot here: 0.07 separated first place from mine. I never logged how big the lean in my own predictions was.</p>
+<p>So the fix is to take the shared lean out after predicting.</p>
+<h2 id="one-line">One line</h2>
+<p>This is the line in the scored notebook:</p>
+<pre class="astro-code github-light" style="background-color:#fff;color:#24292e; overflow-x: auto;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E">final_predictions </span><span style="color:#D73A49">=</span><span style="color:#24292E"> predictions </span><span style="color:#D73A49">-</span><span style="color:#24292E"> np.mean(predictions)</span></span>
+<span class="line"><span style="color:#24292E">clipped_predictions </span><span style="color:#D73A49">=</span><span style="color:#24292E"> np.clip(final_predictions, y_min, y_max)  </span><span style="color:#6A737D"># ±64 bp</span></span></code></pre>
+<p>At each moment the API hands over one batch of rows, one per stock. The notebook predicts all of them, subtracts the batch’s mean, and clips to ±64 basis points. After that, the predictions at each moment sum to zero, unless the clip changes one.</p>
+<p>That is not quite the plane the targets live on. The targets cancel when weighted by the index weights. Subtracting the plain mean makes the predictions cancel with equal weights. The two differ, because the largest stock’s weight is 40 times the smallest’s. But both remove a lean that every stock shares equally. I never scored the notebook without this line, so I can’t say how much it was worth.</p>
+<p>There are three ways to make the predictions cancel, and the notebook contains two of them.</p>
+<table>
+<thead>
+<tr>
+<th>Shift</th>
+<th>What it makes zero</th>
+<th>In the notebook</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Subtract the plain mean</td>
+<td><code>Σ p_i</code></td>
+<td>Used</td>
+</tr>
+<tr>
+<td>Spread the sum over stocks in proportion to √volume</td>
+<td><code>Σ p_i</code></td>
+<td>Written as <code>zero_sum</code>, never called</td>
+</tr>
+<tr>
+<td>Subtract the index-weighted mean</td>
+<td><code>Σ w_i p_i</code></td>
+<td>Not tried</td>
+</tr>
+</tbody>
+</table>
+<p>The second is the version I described in my first write-up:</p>
+<pre class="astro-code github-light" style="background-color:#fff;color:#24292e; overflow-x: auto;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49">def</span><span style="color:#6F42C1"> zero_sum</span><span style="color:#24292E">(prices, volumes):</span></span>
+<span class="line"><span style="color:#24292E">    std_error </span><span style="color:#D73A49">=</span><span style="color:#24292E"> np.sqrt(volumes)</span></span>
+<span class="line"><span style="color:#24292E">    step </span><span style="color:#D73A49">=</span><span style="color:#24292E"> np.sum(prices) </span><span style="color:#D73A49">/</span><span style="color:#24292E"> np.sum(std_error)</span></span>
+<span class="line"><span style="color:#24292E">    out </span><span style="color:#D73A49">=</span><span style="color:#24292E"> prices </span><span style="color:#D73A49">-</span><span style="color:#24292E"> std_error </span><span style="color:#D73A49">*</span><span style="color:#24292E"> step</span></span>
+<span class="line"><span style="color:#D73A49">    return</span><span style="color:#24292E"> out</span></span></code></pre>
+<p>It makes the same sum zero but splits the correction unevenly: each stock takes a share in proportion to the square root of its volume. The function sits at the top of the cell that runs inference. The loop below it never calls it.</p>
+<p>The third is the one the algebra asks for. Subtracting the weighted mean <code>Σ w_i p_i</code> from every prediction leaves <code>Σ w_i p'_i = 0</code>, the same plane the targets are on. I didn’t try it, and I can’t tell from here whether it would have scored better. Under absolute error there is no clean argument for which projection wins; it has to be measured. That is the experiment I would run first now: no shift and the three shifts side by side, on a split that doesn’t leak.</p>
+<p>Which brings me to the split.</p>
+<h2 id="the-split-i-thought-i-had">The split I thought I had</h2>
+<p>The notebook validates with five folds cut by date. Each fold holds out a block of 96 days and trains on the days around it, with a purge window at the boundary so that features computed near the edge don’t leak. That was the intent. This is the code:</p>
+<pre class="astro-code github-light" style="background-color:#fff;color:#24292e; overflow-x: auto;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E">purged_start </span><span style="color:#D73A49">=</span><span style="color:#24292E"> end </span><span style="color:#D73A49">-</span><span style="color:#005CC5"> 2</span></span>
+<span class="line"><span style="color:#24292E">purged_end </span><span style="color:#D73A49">=</span><span style="color:#24292E"> end </span><span style="color:#D73A49">+</span><span style="color:#24292E"> gap </span><span style="color:#D73A49">+</span><span style="color:#005CC5"> 2</span><span style="color:#6A737D">          # gap = 5</span></span>
+<span class="line"><span style="color:#24292E">train_indices </span><span style="color:#D73A49">=</span><span style="color:#24292E"> (date_ids </span><span style="color:#D73A49">&gt;=</span><span style="color:#24292E"> start) </span><span style="color:#D73A49">&amp;</span><span style="color:#24292E"> (date_ids </span><span style="color:#D73A49">&lt;</span><span style="color:#24292E"> purged_start) </span><span style="color:#D73A49">|</span><span style="color:#24292E"> (date_ids </span><span style="color:#D73A49">&gt;</span><span style="color:#24292E"> purged_end)</span></span>
+<span class="line"><span style="color:#24292E">test_indices </span><span style="color:#D73A49">=</span><span style="color:#24292E"> (date_ids </span><span style="color:#D73A49">&gt;=</span><span style="color:#24292E"> end) </span><span style="color:#D73A49">&amp;</span><span style="color:#24292E"> (date_ids </span><span style="color:#D73A49">&lt;</span><span style="color:#24292E"> end </span><span style="color:#D73A49">+</span><span style="color:#24292E"> fold_size)</span></span></code></pre>
+<p>In Python, <code>&amp;</code> binds tighter than <code>|</code>. The training set is “the days before the test window” or “every day more than seven days after the test window starts”. The test window is 96 days long, so 88 of its 96 days are also in training, in each of the first four folds. The fifth fold’s test window starts on the last day in the file, so it scores a single day.</p>
+<p>The training log shows what that does. In the first four folds, validation error falls for all 6,000 trees and early stopping never fires:</p>
+<table>
+<thead>
+<tr>
+<th>Fold</th>
+<th>Validation MAE</th>
+<th>Early stopping</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>6.673</td>
+<td>never fired</td>
+</tr>
+<tr>
+<td>2</td>
+<td>6.068</td>
+<td>never fired</td>
+</tr>
+<tr>
+<td>3</td>
+<td>5.897</td>
+<td>never fired</td>
+</tr>
+<tr>
+<td>4</td>
+<td>5.439</td>
+<td>never fired</td>
+</tr>
+<tr>
+<td>5</td>
+<td>4.799 (one day)</td>
+<td>fired</td>
+</tr>
+</tbody>
+</table>
+<p>Those numbers look like a model getting better. Mostly they are a model being graded on days it trained on. The folds also cover different months, so the rows can’t be compared with each other either. The code also computes the average best iteration across folds, to size the final model, and then never uses it: the final model trains 6,000 trees on everything. With the folds leaking, that average would not have meant much anyway.</p>
+<p>The one number in this project I trust is the private leaderboard’s, scored on days that did not exist yet when I submitted. A clean version of the split takes the test window out of training entirely, and drops the one-day fold:</p>
+<pre class="astro-code github-light" style="background-color:#fff;color:#24292e; overflow-x: auto;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49">for</span><span style="color:#24292E"> end </span><span style="color:#D73A49">in</span><span style="color:#24292E"> (</span><span style="color:#005CC5">96</span><span style="color:#24292E">, </span><span style="color:#005CC5">192</span><span style="color:#24292E">, </span><span style="color:#005CC5">288</span><span style="color:#24292E">, </span><span style="color:#005CC5">384</span><span style="color:#24292E">):</span></span>
+<span class="line"><span style="color:#24292E">    train_indices </span><span style="color:#D73A49">=</span><span style="color:#24292E"> date_ids </span><span style="color:#D73A49">&lt;</span><span style="color:#24292E"> end </span><span style="color:#D73A49">-</span><span style="color:#24292E"> gap</span></span>
+<span class="line"><span style="color:#24292E">    test_indices </span><span style="color:#D73A49">=</span><span style="color:#24292E"> (date_ids </span><span style="color:#D73A49">&gt;=</span><span style="color:#24292E"> end) </span><span style="color:#D73A49">&amp;</span><span style="color:#24292E"> (date_ids </span><span style="color:#D73A49">&lt;</span><span style="color:#24292E"> end </span><span style="color:#D73A49">+</span><span style="color:#24292E"> fold_size)</span></span></code></pre>
+<p>The per-stock statistics need the same care. The notebook computes them once, from every day in the file, so each fold’s features have already seen its test window.</p>
+<h2 id="the-model">The model</h2>
+<p>The model itself is LightGBM, on 212 features.</p>
+<table>
+<thead>
+<tr>
+<th>Feature family</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pairwise price imbalances</td>
+<td><code>(a − b) / (a + b)</code> for all 15 pairs of reference, far, near, bid, ask and WAP</td>
+</tr>
+<tr>
+<td>Triplet imbalances</td>
+<td><code>(max − mid) / (mid − min)</code> over three prices or three sizes, compiled with Numba</td>
+</tr>
+<tr>
+<td>Book and auction pressure</td>
+<td>liquidity imbalance, matched against imbalance size, price pressure, market urgency (spread × liquidity imbalance), micro-price</td>
+</tr>
+<tr>
+<td>Index weights</td>
+<td>each stock’s WAP times its index weight, and that product’s changes. The 6-step momentum is a percentage change, so there the weight cancels out</td>
+</tr>
+<tr>
+<td>History</td>
+<td>lags, returns and differences at 1, 2, 3, 5 and 10 steps, with rolling means and standard deviations in Polars</td>
+</tr>
+<tr>
+<td>Time and stock</td>
+<td>time to the close, minute, day of week, and per-stock statistics of sizes and prices from the training set</td>
+</tr>
+</tbody>
+</table>
+<p>The lines marked <code># new feat</code> in the code are where I changed the public notebook: the ratio of imbalance size to matched size, per-stock minimum and maximum sizes, and the set of lag windows.</p>
+<p>The trees use an absolute-error objective, to match the metric, with 256 leaves, depth 11, a learning rate of 0.01, column subsampling at 0.8, and L1 and L2 penalties of 0.2 and 3.25, trained on a GPU. The code also asks for row subsampling at 0.6, but it never sets <code>subsample_freq</code>, and without that LightGBM uses every row.</p>
+<p>My first write-up said a small neural network sat next to the trees. The notebook does have one, an MLP with embeddings for the categorical columns, and a flag at the top turns it off: <code>NN = False</code>. The scored predictions are LightGBM only.</p>
+<h2 id="six-models-weighted-toward-the-end">Six models, weighted toward the end</h2>
+<p>Inference blends six LightGBM models: the five fold models and one trained on all the data. The weights come from a small helper:</p>
+<pre class="astro-code github-light" style="background-color:#fff;color:#24292e; overflow-x: auto;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49">def</span><span style="color:#6F42C1"> weighted_average</span><span style="color:#24292E">(a):</span></span>
+<span class="line"><span style="color:#24292E">    w </span><span style="color:#D73A49">=</span><span style="color:#24292E"> []</span></span>
+<span class="line"><span style="color:#24292E">    n </span><span style="color:#D73A49">=</span><span style="color:#005CC5"> len</span><span style="color:#24292E">(a)</span></span>
+<span class="line"><span style="color:#D73A49">    for</span><span style="color:#24292E"> j </span><span style="color:#D73A49">in</span><span style="color:#005CC5"> range</span><span style="color:#24292E">(</span><span style="color:#005CC5">1</span><span style="color:#24292E">, n </span><span style="color:#D73A49">+</span><span style="color:#005CC5"> 1</span><span style="color:#24292E">):</span></span>
+<span class="line"><span style="color:#24292E">        j </span><span style="color:#D73A49">=</span><span style="color:#005CC5"> 2</span><span style="color:#D73A49"> if</span><span style="color:#24292E"> j </span><span style="color:#D73A49">==</span><span style="color:#005CC5"> 1</span><span style="color:#D73A49"> else</span><span style="color:#24292E"> j</span></span>
+<span class="line"><span style="color:#24292E">        w.append(</span><span style="color:#005CC5">1</span><span style="color:#D73A49"> /</span><span style="color:#24292E"> (</span><span style="color:#005CC5">2</span><span style="color:#D73A49">**</span><span style="color:#24292E">(n </span><span style="color:#D73A49">+</span><span style="color:#005CC5"> 1</span><span style="color:#D73A49"> -</span><span style="color:#24292E"> j)))</span></span>
+<span class="line"><span style="color:#D73A49">    return</span><span style="color:#24292E"> w</span></span></code></pre>
+<p>For six models that gives 1/32, 1/32, 1/16, 1/8, 1/4 and 1/2. Each model counts twice as much as the one before it, and the first two tie so that the weights add up to 1. The model trained on all the data gets half the vote, and the fifth fold model gets a quarter. That fold model trained on only 96 days at the end of the training data, so the blend leans toward recent days.</p>
+<p>Since the folds leaked, I can’t use them to say whether this blend beat the full model alone. That is one more question for the clean split.</p>
+<h2 id="running-it-live">Running it live</h2>
+<p>The test data came through an API, one moment at a time: about 200 rows, one per stock, then the next ten seconds. Many features need history, so the notebook keeps a cache of the last 21 rows per stock and rebuilds the features over it at every step. That covers the longest chain with one row to spare: a 10-step rolling statistic of a 10-step difference needs the current row and the 19 before it.</p>
+<p>One feature doesn’t mean what its name says. <code>mid_price_movement</code> is meant to say whether a stock’s mid price rose over the last five steps, but the difference isn’t grouped by stock:</p>
+<pre class="astro-code github-light" style="background-color:#fff;color:#24292e; overflow-x: auto;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E">df[</span><span style="color:#032F62">'mid_price_movement'</span><span style="color:#24292E">] </span><span style="color:#D73A49">=</span><span style="color:#24292E"> df[</span><span style="color:#032F62">'mid_price'</span><span style="color:#24292E">].diff(</span><span style="color:#E36209">periods</span><span style="color:#D73A49">=</span><span style="color:#005CC5">5</span><span style="color:#24292E">).apply(</span><span style="color:#005CC5">...</span><span style="color:#24292E">)</span></span></code></pre>
+<p>The rows are sorted by moment and then by stock, so this compares each stock with the stock five rows above it at the same moment. Training and inference sort the same way, so it is not a leak and the model sees the same thing in both. It is just a different feature from the one I thought I had, and nothing raised an error.</p>
+<p>Each step took about 1.5 seconds in the notebook’s own run of the API, and the whole notebook, training included, ran for 3 hours 24 minutes on a P100.</p>
+<h2 id="what-id-change">What I’d change</h2>
+<ul>
+<li><strong>Fix the split first.</strong> Every other question here needs a validation score that means something.</li>
+<li><strong>Measure the shifts.</strong> None, plain mean, √volume and index-weighted mean, on the clean split.</li>
+<li><strong>Check every feature’s grouping.</strong> One <code>diff</code> without a <code>groupby</code> changed what a feature meant, silently.</li>
+<li><strong>Use the best iteration, or delete the code that computes it.</strong> A number that is computed and ignored reads like a decision nobody made.</li>
+</ul>
+<h2 id="what-it-taught-me">What it taught me</h2>
+<p>The part of this project I’d keep isn’t the model. The trees were a strong default. The line after them came from knowing what the target is made of. A model that predicts one row at a time cannot learn a fact about all the rows at once, so you write that fact in afterwards. Then you measure what it was worth, which is the step I skipped.</p>
+<p>The other lesson is about writing up old work. My first write-up described the notebook I meant to have: a volume-weighted shift and a neural network. The code had a plain mean, and the network was off. The leaderboard number was real all along. Everything around it needed rereading.</p>
+</div><p class="back"><a class="link" href="/blogs/">All blogs</a><span class="sep" aria-hidden="true"> · </span><a class="link" href="https://annettazheng.substack.com/subscribe" rel="noopener">Subscribe</a></p></article><footer class="site-foot wrap"><p class="note">© 2026 Annetta Zheng. All rights reserved. Nothing here is investment advice.</p><div class="links"><a href="mailto:annettazheng2024@gmail.com">annettazheng2024@gmail.com</a><a href="https://www.linkedin.com/in/annetta-zheng/">LinkedIn</a><a href="https://github.com/annetta-zheng">GitHub</a><a href="https://annettazheng.substack.com/subscribe" rel="noopener">Subscribe</a></div></footer><script type="module" src="/_astro/Base.astro_astro_type_script_index_0_lang.fh7_Ydam.js"></script></body></html>
