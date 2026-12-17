@@ -18,6 +18,6 @@ const { Content } = await render(entry);
     <p class="lede">{entry.data.summary}</p>
     <div class="prose"><Content /></div>
     {entry.data.unlock && <Unlock slug={entry.id} {...entry.data.unlock} />}
-    <p class="back"><a class="link" href="/blogs/">All blogs</a><span class="sep" aria-hidden="true"> · </span><a class="link" href={`${SUBSTACK}/subscribe`} rel="noopener">Subscribe</a></p>
+    <p class="back"><a class="link" href="/blogs/">All blogs</a><span class="sep" aria-hidden="true"> · </span><a class="link" href={`${SUBSTACK}/subscribe`} rel="noopener">Subscribe</a>{entry.data.substack && <><span class="sep" aria-hidden="true"> · </span><a class="link" href={entry.data.substack} rel="noopener">Discuss on Substack</a></>}</p>
   </article>
 </Base>

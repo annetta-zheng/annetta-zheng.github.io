@@ -1,8 +1,9 @@
 ---
 title: "Yin is 0, yang is 1"
-date: 2024-12-15
-teaser: "The I Ching as the oldest surviving two-symbol encoding, and why it is not binary arithmetic."
+when: "2024.12"
+sort: 2024-12-15
 summary: "The I Ching wrote every combination of six two-valued lines more than two thousand years before Leibniz wrote binary arithmetic. What it had, what it did not, and how its numbers became two."
+cover: ./covers/i-ching-binary.webp
 draft: false
 ---
 

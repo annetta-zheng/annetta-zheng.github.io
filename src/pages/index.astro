@@ -26,7 +26,7 @@ const frags = await fragments();
                 <span class="tick" aria-hidden="true"></span>
                 <div class="t-line">
                   <a class="t" href={`/blogs/${p.id}/`}>{p.data.title}{p.data.draft && <span class="draft">draft</span>}</a>
-                  {p.data.unlock && <a class="pack-badge" href={`/blogs/${p.id}/#source-data`} aria-label={`Source data, ${p.data.unlock.price}`}>data {p.data.unlock.price}</a>}
+                  {p.data.unlock && <a class="pack-badge" href={`/blogs/${p.id}/#source-data`} aria-label={`Source data, ${p.data.unlock.preparing ? "not on sale yet" : p.data.unlock.price}`}>data {p.data.unlock.preparing ? "soon" : p.data.unlock.price}</a>}
                 </div>
                 <p class="d">{p.data.teaser}</p>
               </div>
@@ -45,7 +45,7 @@ const frags = await fragments();
             <li class="row">
               <span class="mk" aria-hidden="true"></span>
               <span class="date">{f.data.when}</span>
-              <p class="body"><a class="t" href={`/fragments/${f.id}/`}>{f.data.title}</a>{f.data.summary}</p>
+              <p class="body"><a class="t" href={`/fragments/${f.id}/`}>{f.data.title}{f.data.draft && <span class="draft">draft</span>}</a>{f.data.summary}</p>
             </li>
           ))}
         </ul>

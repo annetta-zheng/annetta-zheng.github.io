@@ -120,6 +120,7 @@ ul, ol { list-style: none; padding: 0; }
 .prose ul { list-style: disc; padding-left: 1.3em; }
 .prose ol { list-style: decimal; padding-left: 1.4em; }
 .prose li + li { margin-top: .35em; }
+.prose li > p + p { margin-top: .6em; }
 .prose code { font-family: var(--mono); font-size: .82em; }
 .prose pre { padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.6; background: #fff !important; border: 1px solid var(--rule); }
 .prose blockquote { margin: 0; padding-left: 18px; border-left: 2px solid var(--accent); color: var(--text); }

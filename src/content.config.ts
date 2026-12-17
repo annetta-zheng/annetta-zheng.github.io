@@ -11,20 +11,27 @@ const blogs = defineCollection({
     teaser: z.string(),
     summary: z.string(),
     draft: z.boolean().default(false),
+    // The same post on Substack; shows the "Discuss on Substack" link. Fine to add by hand.
+    substack: z.string().url().optional(),
+    // Written by `npm run sync` only: the file came from Substack, so `sync -- --force` may rewrite it.
+    source: z.enum(["substack"]).optional(),
     // Optional paid source pack. `url` is the checkout link (Lemon Squeezy, Gumroad, Polar, Stripe).
     // The files themselves live on the seller platform, never in this repo.
     unlock: z
       .object({
         price: z.string(),
         url: z.string().url(),
+        // What the files are, in one sentence. Shown under the card's title.
+        about: z.string().default("The files behind this post."),
         includes: z.array(z.string()).default([]),
         // One sentence on what the data is (e.g. simulated vs live). Shown in the terms line.
         note: z.string().optional(),
-        // While true, the buy button goes to /blogs/<slug>/preparing/ instead of checkout.
+        // While true, the card says the files are not on sale yet and links to /blogs/<slug>/preparing/
+        // instead of checkout.
         preparing: z.boolean().default(false),
       })
       .optional(),
-  }),
+  }).refine((d) => !d.source || d.substack, { path: ["substack"], message: "a synced post needs its Substack URL" }),
 });
 
 // Short write-ups. `when` is what the date column shows ("2026.10", "Cornell");

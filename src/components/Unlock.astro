@@ -1,21 +1,25 @@
 ---
-// Paid source-pack card at the end of a post. Payment and file delivery happen on Polar behind
-// `url`; nothing paid is ever shipped in this static site.
-interface Props { slug: string; price: string; url: string; includes: string[]; note?: string; preparing: boolean }
-const { slug, price, url, includes, note, preparing } = Astro.props;
+// Paid source-pack card at the end of a post. Payment and file delivery happen on the seller's site
+// behind `url`; nothing paid is ever shipped in this static site.
+interface Props { slug: string; price: string; url: string; about: string; includes: string[]; note?: string; preparing: boolean }
+const { slug, price, url, about, includes, note, preparing } = Astro.props;
+// The checkout's name, from its address. An unknown seller is simply not named.
+const SELLERS = { "polar.sh": "Polar", "lemonsqueezy.com": "Lemon Squeezy", "gumroad.com": "Gumroad", "stripe.com": "Stripe" };
+const host = new URL(url).hostname;
+const seller = Object.entries(SELLERS).find(([domain]) => host === domain || host.endsWith(`.${domain}`))?.[1];
 const href = preparing ? `/blogs/${slug}/preparing/` : url;
 ---
 <aside class="pack-card" id="source-data" aria-labelledby="pack-h">
   <div class="pack-main">
     <p class="pack-kicker">Source data</p>
     <h2 class="pack-title" id="pack-h">Check every number yourself.</h2>
-    <p class="pack-lede">The prompts, model outputs and eval results behind this post. One download, licensed for personal, non-commercial use.</p>
+    <p class="pack-lede">{about} One download, licensed for personal, non-commercial use.</p>
     <div class="pack-buyrow">
       <p class="pack-price"><strong>{price}</strong><span>one-time</span></p>
-      <a class="pack-buy" href={href} rel={preparing ? undefined : "noopener"}>Get the source data <span aria-hidden="true">→</span></a>
+      <a class="pack-buy" href={href} rel={preparing ? undefined : "noopener"}>{preparing ? "Hear when it's ready" : "Get the source data"} <span aria-hidden="true">→</span></a>
     </div>
-    <p class="pack-trust">Instant download · Secure checkout by Polar</p>
-    <p class="pack-terms">{note && <>{note} </>}Not investment advice. All sales final: this is an instant digital download, with no refunds once the file is delivered, except where required by law.</p>
+    <p class="pack-trust">{preparing ? "Being prepared · Not on sale yet" : `Instant download · Secure checkout${seller ? ` by ${seller}` : ""}`}</p>
+    <p class="pack-terms">{note && <>{note} </>}Not investment advice.{!preparing && " All sales final: this is an instant digital download, with no refunds once the file is delivered, except where required by law."}</p>
   </div>
   {includes.length > 0 && (
     <div class="pack-files">

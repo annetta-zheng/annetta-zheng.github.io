@@ -7,6 +7,7 @@ draft: false
 unlock:
   price: "$29.90"
   url: "https://buy.polar.sh/polar_cl_yMLjTxV3RzHf0s56BIrESuZnRAQjLIRDmWshs1qi6J1"
+  about: "The prompts, model outputs and eval results behind this post."
   includes:
     - "Every prompt version used in the replay and trading runs"
     - "Per-model, per-day results across all 15,004 model-days"
